@@ -1,6 +1,5 @@
 import cv2
 
-
 try:
     from ultralytics import YOLO
 except Exception as e:
@@ -108,7 +107,6 @@ class Detector:
         Retorna lista de detecciones:
         [ {'etiqueta': 'persona', 'confianza':0.89, 'caja':[x1,y1,x2,y2], 'centro':(cx,cy)} , ... ]
         """
-        # ultralytics espera RGB
         imagen_rgb = cv2.cvtColor(imagen_bgr, cv2.COLOR_BGR2RGB)
         resultados = self.modelo.predict(source=imagen_rgb, conf=self.umbral_confianza, verbose=False)
         detecciones = []
@@ -116,23 +114,68 @@ class Detector:
         cajas = getattr(r, 'boxes', None)
         if cajas is None:
             return detecciones
+
         for caja in cajas:
             try:
                 confianza = float(caja.conf.cpu().numpy())
                 indice_clase = int(caja.cls.cpu().numpy())
-                coordenadas = caja.xyxy.cpu().numpy().reshape(-1).tolist()  # x1,y1,x2,y2
+                coordenadas = caja.xyxy.cpu().numpy().reshape(-1).tolist()
             except Exception:
-                # fallback si los atributos difieren
                 continue
+
             etiqueta_ingles = self.modelo.names.get(indice_clase, str(indice_clase))
             etiqueta_espanol = self._traducir_etiqueta(etiqueta_ingles)
             x1, y1, x2, y2 = [int(round(x)) for x in coordenadas]
             cx = int(round((x1 + x2) / 2))
             cy = int(round((y1 + y2) / 2))
+
             detecciones.append({
-                'etiqueta': etiqueta_espanol, 
-                'confianza': confianza, 
-                'caja': [x1, y1, x2, y2], 
+                'etiqueta': etiqueta_espanol,
+                'confianza': confianza,
+                'caja': [x1, y1, x2, y2],
                 'centro': (cx, cy)
             })
+
         return detecciones
+
+
+# ======================================================
+# 🔥 FUNCIÓN NUEVA PARA DIBUJAR ETIQUETAS SIN SUPERPOSICIÓN
+# ======================================================
+
+def dibujar_etiqueta(img, x1, y1, x2, y2, clase, conf):
+    texto = f"{clase} ({conf*100:.1f}%)"
+    
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = 0.55
+    grosor = 2
+
+    # Tamaño del texto
+    (w, h), _ = cv2.getTextSize(texto, font, font_scale, grosor)
+
+    tx = x1
+    ty = y1 - 8
+
+    # Si se sale arriba, mover abajo
+    if ty - h < 0:
+        ty = y2 + h + 10
+
+    # Fondo negro detrás del texto
+    cv2.rectangle(
+        img,
+        (tx - 2, ty - h - 4),
+        (tx + w + 4, ty + 4),
+        (0, 0, 0),
+        -1
+    )
+
+    # Texto blanco
+    cv2.putText(
+        img,
+        texto,
+        (tx, ty),
+        font,
+        font_scale,
+        (255, 255, 255),
+        grosor
+    )
